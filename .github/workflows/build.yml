@@ -2,6 +2,7 @@ name: CI/CD Build
 
 on:
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -33,14 +34,19 @@ jobs:
           java-version: 17
           cache: 'gradle'
 
+      - name: Setup Rust (TinyASR)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
       - name: Build with Gradle
         run: ./gradlew assembleRelease
 
-      - name: Upload Release Artifact
+      - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: TypeAssist-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/**/release/*.apk

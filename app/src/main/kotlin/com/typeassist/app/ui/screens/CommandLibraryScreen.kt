@@ -14,9 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.typeassist.app.R
 import com.typeassist.app.data.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,10 +30,10 @@ fun CommandLibraryScreen(config: AppConfig, onSave: (AppConfig) -> Unit, onBack:
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Command Gallery") },
+                title = { Text(stringResource(R.string.library_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -50,13 +52,13 @@ fun CommandLibraryScreen(config: AppConfig, onSave: (AppConfig) -> Unit, onBack:
         ) {
             item {
                 Text(
-                    "Discover Pro Commands",
+                    stringResource(R.string.library_heading),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "Tap '+' to add a command to your collection.",
+                    stringResource(R.string.library_subtitle),
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 16.dp)
@@ -77,7 +79,11 @@ fun CommandLibraryScreen(config: AppConfig, onSave: (AppConfig) -> Unit, onBack:
                         }
 
                         if (exists) {
-                            Toast.makeText(context, "Trigger '${template.recommendedTrigger}' already exists!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.library_toast_trigger_exists, template.recommendedTrigger),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         } else {
                             if (template.isInline) {
                                 val newList = currentInline.toMutableList()
@@ -88,7 +94,11 @@ fun CommandLibraryScreen(config: AppConfig, onSave: (AppConfig) -> Unit, onBack:
                                 newList.add(Trigger(template.recommendedTrigger, template.systemPrompt))
                                 onSave(config.copy(triggers = newList))
                             }
-                            Toast.makeText(context, "Added '${template.title}' to your commands! ✅", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.library_toast_added, context.getString(template.titleRes)),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     },
                     onViewInfo = { selectedTemplate = template }
@@ -99,23 +109,24 @@ fun CommandLibraryScreen(config: AppConfig, onSave: (AppConfig) -> Unit, onBack:
         }
 
         if (selectedTemplate != null) {
+            val tmpl = selectedTemplate!!
             AlertDialog(
                 onDismissRequest = { selectedTemplate = null },
-                title = { Text(selectedTemplate?.title ?: "") },
+                title = { Text(stringResource(tmpl.titleRes)) },
                 text = {
                     Column {
-                        Text(selectedTemplate?.description ?: "", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(tmpl.descriptionRes), fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(12.dp))
-                        Text("Trigger: ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text(selectedTemplate?.recommendedTrigger ?: "", fontSize = 14.sp)
+                        Text(stringResource(R.string.library_trigger_heading), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(tmpl.recommendedTrigger, fontSize = 14.sp)
                         Spacer(Modifier.height(12.dp))
-                        Text("System Prompt:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text(selectedTemplate?.systemPrompt ?: "", fontSize = 13.sp, lineHeight = 18.sp)
+                        Text(stringResource(R.string.commands_system_prompt_label) + ":", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(tmpl.systemPrompt, fontSize = 13.sp, lineHeight = 18.sp)
                     }
                 },
                 confirmButton = {
                     Button(onClick = { selectedTemplate = null }) {
-                        Text("Close")
+                        Text(stringResource(R.string.action_close))
                     }
                 }
             )
@@ -139,7 +150,7 @@ fun TemplateCard(template: CommandTemplate, onAdd: () -> Unit, onViewInfo: () ->
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        template.title,
+                        stringResource(template.titleRes),
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
                         color = MaterialTheme.colorScheme.primary
@@ -151,7 +162,7 @@ fun TemplateCard(template: CommandTemplate, onAdd: () -> Unit, onViewInfo: () ->
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
                         ) {
                             Text(
-                                "INLINE",
+                                stringResource(R.string.library_inline_badge),
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -161,12 +172,12 @@ fun TemplateCard(template: CommandTemplate, onAdd: () -> Unit, onViewInfo: () ->
                     }
                 }
                 Text(
-                    template.description,
+                    stringResource(template.descriptionRes),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "Trigger: ${template.recommendedTrigger}",
+                    stringResource(R.string.library_trigger_line, template.recommendedTrigger),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
@@ -174,7 +185,7 @@ fun TemplateCard(template: CommandTemplate, onAdd: () -> Unit, onViewInfo: () ->
             }
 
             IconButton(onClick = onViewInfo) {
-                Icon(Icons.Default.Info, "Info", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Default.Info, stringResource(R.string.library_info_desc), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             IconButton(
@@ -184,7 +195,7 @@ fun TemplateCard(template: CommandTemplate, onAdd: () -> Unit, onViewInfo: () ->
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             ) {
-                Icon(Icons.Default.Add, "Add")
+                Icon(Icons.Default.Add, stringResource(R.string.snippets_add_desc_short))
             }
         }
     }

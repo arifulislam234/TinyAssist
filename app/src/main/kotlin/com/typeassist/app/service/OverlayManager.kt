@@ -12,7 +12,9 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import com.typeassist.app.R
 import com.typeassist.app.data.AppConfig
+import com.typeassist.app.ui.theme.OverlayColors
 
 class OverlayManager(private val context: Context) {
 
@@ -27,8 +29,10 @@ class OverlayManager(private val context: Context) {
     private val hideUndoRunnable = Runnable { hideUndoButton() }
     private val hidePreviewRunnable = Runnable { hidePreviewDialog() }
     
-    // Callback for Undo action
+    // Callbacks
     var onUndoAction: (() -> Unit)? = null
+    var onOverlayShown: (() -> Unit)? = null
+    var onOverlayHidden: (() -> Unit)? = null
 
     init {
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -64,7 +68,7 @@ class OverlayManager(private val context: Context) {
             if (undoView != null) return@post
             undoView = FrameLayout(context)
             val btn = Button(context).apply {
-                text = "UNDO"
+                text = context.getString(R.string.overlay_undo_button)
                 textSize = 14f
                 setTextColor(Color.WHITE)
                 background = GradientDrawable().apply { setColor(0xEE333333.toInt()); cornerRadius = 50f; setStroke(2, Color.WHITE) }
@@ -107,12 +111,12 @@ class OverlayManager(private val context: Context) {
         mainHandler.post {
             removePreviewInternal()
             
-            // Material 3 Colors from Theme.kt
-            val cardBgColor = if (isDarkMode) 0xFF1C1B1F.toInt() else 0xFFFFFBFE.toInt() // Surface
-            val primaryTextColor = if (isDarkMode) 0xFF818CF8.toInt() else 0xFF4F46E5.toInt() // Primary
-            val secondaryTextColor = if (isDarkMode) 0xFFE6E1E5.toInt() else 0xFF1C1B1F.toInt() // OnSurface
-            val discardTextColor = if (isDarkMode) 0xFFCAC4D0.toInt() else 0xFF49454F.toInt() // OnSurfaceVariant
-            val insertTextColor = if (isDarkMode) 0xFF818CF8.toInt() else 0xFF4F46E5.toInt() // Primary
+            val colors = OverlayColors.forDark(isDarkMode)
+            val cardBgColor = colors.surface
+            val primaryTextColor = colors.primary
+            val secondaryTextColor = colors.onSurface
+            val discardTextColor = colors.onSurfaceVariant
+            val insertTextColor = colors.primary
 
             // The Card (As Root View)
             val card = android.widget.LinearLayout(context).apply {
@@ -128,7 +132,7 @@ class OverlayManager(private val context: Context) {
             }
 
             val title = android.widget.TextView(context).apply {
-                this.text = "Preview Response"
+                this.text = context.getString(R.string.overlay_preview_title)
                 textSize = 18f
                 setTextColor(primaryTextColor)
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -137,7 +141,7 @@ class OverlayManager(private val context: Context) {
             card.addView(title)
 
             val hint = android.widget.TextView(context).apply {
-                this.text = "Long press and drag to select text portion"
+                this.text = context.getString(R.string.overlay_preview_hint)
                 textSize = 11f
                 setTextColor(discardTextColor)
                 setTypeface(null, android.graphics.Typeface.ITALIC)
@@ -183,8 +187,8 @@ class OverlayManager(private val context: Context) {
                 }
             }
 
-            val discardBtn = createButton("Discard", discardTextColor) { hidePreviewDialog() }
-            val copyBtn = createButton("Copy", primaryTextColor) {
+            val discardBtn = createButton(context.getString(R.string.overlay_preview_discard), discardTextColor) { hidePreviewDialog() }
+            val copyBtn = createButton(context.getString(R.string.action_copy), primaryTextColor) {
                 val start = contentText.selectionStart
                 val end = contentText.selectionEnd
                 val min = kotlin.math.min(start, end)
@@ -197,16 +201,16 @@ class OverlayManager(private val context: Context) {
                 }
 
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                val clip = android.content.ClipData.newPlainText("TypeAssist AI Response", textToCopy)
+                val clip = android.content.ClipData.newPlainText(context.getString(R.string.overlay_preview_clipboard_label), textToCopy)
                 clipboard.setPrimaryClip(clip)
                 
                 if (min >= 0 && max > min) {
-                    showToast("Copied selection")
+                    showToast(context.getString(R.string.overlay_toast_copied_selection))
                 } else {
-                    showToast("Copied full text")
+                    showToast(context.getString(R.string.overlay_toast_copied_full))
                 }
             }
-            val insertBtn = createButton("Insert", insertTextColor) { 
+            val insertBtn = createButton(context.getString(R.string.overlay_preview_insert), insertTextColor) { 
                 onInsert()
                 hidePreviewDialog() 
             }
@@ -241,9 +245,160 @@ class OverlayManager(private val context: Context) {
         mainHandler.post { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
     }
     
+    private var snippetSelectionView: FrameLayout? = null
+    private var currentSnippetTrigger: String? = null
+
+    fun showSnippetSelection(trigger: String, variations: List<String>, isDarkMode: Boolean, onSelected: (String) -> Unit) {
+        if (currentSnippetTrigger == trigger) return // Already showing this one
+        
+        currentSnippetTrigger = trigger
+        onOverlayShown?.invoke()
+
+        mainHandler.post {
+            removeSnippetSelectionInternal()
+
+            val colors = OverlayColors.forDark(isDarkMode)
+            val cardBgColor = colors.surface
+            val primaryTextColor = colors.primary
+            val secondaryTextColor = colors.onSurface
+            val surfaceVariantColor = colors.onSurfaceVariant
+            val primaryColor = colors.primary
+
+            val container = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(40, 40, 40, 40)
+                background = GradientDrawable().apply {
+                    setColor(cardBgColor)
+                    cornerRadius = 32f
+                    setStroke(3, primaryColor)
+                }
+                isClickable = true
+                elevation = 20f
+            }
+
+            val title = android.widget.TextView(context).apply {
+                text = context.getString(R.string.overlay_select_variation_title, trigger)
+                textSize = 18f
+                setTextColor(primaryTextColor)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, 0, 0, 20)
+            }
+            container.addView(title)
+
+            val scrollView = android.widget.ScrollView(context).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    0
+                ).apply { 
+                    weight = 1f 
+                }
+            }
+            // Constrain height to 35% of screen like preview dialog
+            scrollView.layoutParams.height = (context.resources.displayMetrics.heightPixels * 0.35).toInt()
+            
+            val list = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+            }
+
+            variations.forEach { variation ->
+                val item = android.widget.LinearLayout(context).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding(24, 32, 24, 32)
+                    isClickable = true
+                    val outValue = android.util.TypedValue()
+                    context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
+                    setBackgroundResource(outValue.resourceId)
+                    
+                    setOnClickListener {
+                        onSelected(variation)
+                        hideSnippetSelection()
+                    }
+                }
+
+                val content = android.widget.TextView(context).apply {
+                    text = variation
+                    textSize = 14f
+                    setTextColor(secondaryTextColor)
+                    maxLines = 4
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                item.addView(content)
+                
+                // Divider
+                val divider = android.view.View(context).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 2
+                    )
+                    setBackgroundColor(surfaceVariantColor)
+                }
+                
+                list.addView(item)
+                list.addView(divider)
+            }
+            scrollView.addView(list)
+            container.addView(scrollView)
+            
+            val btnRow = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(0, 30, 0, 0)
+            }
+
+            val closeBtn = Button(context).apply {
+                text = context.getString(R.string.action_cancel)
+                setTextColor(primaryTextColor)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                background = android.util.TypedValue().let { tv ->
+                    context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+                    context.resources.getDrawable(tv.resourceId, context.theme)
+                }
+                setPadding(15, 20, 15, 20)
+                setOnClickListener { hideSnippetSelection() }
+            }
+            btnRow.addView(closeBtn)
+            container.addView(btnRow)
+
+            snippetSelectionView = FrameLayout(context)
+            snippetSelectionView?.addView(container)
+
+            val params = WindowManager.LayoutParams(
+                (context.resources.displayMetrics.widthPixels * 0.80).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.CENTER
+            }
+
+            try { windowManager?.addView(snippetSelectionView, params) } catch (e: Exception) {}
+        }
+    }
+
+    fun hideSnippetSelection() {
+        currentSnippetTrigger = null
+        onOverlayHidden?.invoke()
+        mainHandler.post {
+            removeSnippetSelectionInternal()
+        }
+    }
+
+    private fun removeSnippetSelectionInternal() {
+        if (snippetSelectionView != null) {
+            try {
+                windowManager?.removeView(snippetSelectionView)
+            } catch (e: Exception) {
+            } finally {
+                snippetSelectionView = null
+            }
+        }
+    }
+
     fun hideAll() {
         hideLoading()
         hideUndoButton()
         hidePreviewDialog()
+        hideSnippetSelection()
     }
 }

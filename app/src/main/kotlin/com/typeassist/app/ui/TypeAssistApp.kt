@@ -22,6 +22,7 @@ import com.typeassist.app.MainActivity
 import com.typeassist.app.data.AppConfig
 import com.typeassist.app.data.createDefaultConfig
 import com.typeassist.app.data.model.GitHubRelease
+import com.typeassist.app.data.normalizeAppConfig
 import com.typeassist.app.ui.screens.*
 import okhttp3.OkHttpClient
 
@@ -42,14 +43,7 @@ fun TypeAssistApp(client: OkHttpClient, updateInfo: GitHubRelease?) {
             val json = prefs.getString("config_json", null)
             if (json != null) {
                 val loadedConfig = gson.fromJson(json, AppConfig::class.java)
-                // Handle missing fields from older versions
-                if (loadedConfig.savedCustomConfigs == null) {
-                    loadedConfig.savedCustomConfigs = mutableListOf()
-                }
-                if (loadedConfig.snippets == null) {
-                    loadedConfig.snippets = mutableListOf()
-                }
-                loadedConfig
+                normalizeAppConfig(loadedConfig)
             } else createDefaultConfig()
         } catch (e: Exception) { createDefaultConfig() })
     }
@@ -66,10 +60,11 @@ fun TypeAssistApp(client: OkHttpClient, updateInfo: GitHubRelease?) {
     }
 
     BackHandler(enabled = currentScreen != "home" && currentScreen != "welcome") {
-        if (currentScreen == "library") {
-            navigateTo("commands")
-        } else {
-            navigateTo("home")
+        val route = currentScreen.substringBefore(":")
+        when (route) {
+            "library" -> navigateTo("commands")
+            "permissions" -> navigateTo("settings:0")
+            else -> navigateTo("home")
         }
     }
 
@@ -78,11 +73,16 @@ fun TypeAssistApp(client: OkHttpClient, updateInfo: GitHubRelease?) {
             targetState = currentScreen,
             label = "Screen Animation",
             transitionSpec = {
+                // Strip tab suffix (e.g. "settings:0") so route comparisons are stable.
+                val targetRoute = targetState.substringBefore(":")
+                val previousRoute = previousScreen.substringBefore(":")
+
                 // Logic to determine if it's a "back" animation
-                val isBackTransition = (targetState == "home" && previousScreen != "home") ||
-                                       (targetState == "commands" && previousScreen == "library") ||
-                                       (targetState == "settings" && previousScreen == "permissions")
-                
+                val isBackTransition = (targetRoute == "home" && previousRoute != "home") ||
+                                       (targetRoute == "commands" && previousRoute == "library") ||
+                                       (targetRoute == "settings" && previousRoute == "permissions") ||
+                                       (targetRoute == "permissions" && previousRoute == "settings")
+
                 if (isBackTransition) {
                     slideInHorizontally { fullWidth -> -fullWidth } togetherWith // New screen from left
                     slideOutHorizontally { fullWidth -> fullWidth } // Old screen to right
@@ -139,6 +139,15 @@ fun TypeAssistApp(client: OkHttpClient, updateInfo: GitHubRelease?) {
                     onStopTest = { prefs.edit().putBoolean("is_testing_active", false).apply() },
                     onBack = { navigateTo("home") } // Use custom navigate
                 )
+                "voice" -> {
+                    val tab = try { screen.split(":")[1].toInt() } catch (_: Exception) { 0 }
+                    VoiceStudioScreen(
+                        config = config,
+                        onSave = { saveConfig(it) },
+                        onBack = { navigateTo("home") },
+                        initialTab = tab
+                    )
+                }
             }
         }
     }
